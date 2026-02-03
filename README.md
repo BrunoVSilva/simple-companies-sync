@@ -138,7 +138,3 @@ Para cada CNPJ duplicado:
 - Relatório exportável em CSV.
 - Métricas de execução e auditoria.
 - Pipeline de validação mais forte de CNPJ.
-
----
-
-Se quiser, posso adicionar testes e uma etapa de CI simples para deixar o repositório ainda mais profissional.
