@@ -3,7 +3,8 @@ const pickPrimaryCompany = (companies) => {
     throw new Error('No companies provided for merge logic.');
   }
 
-  // Preferimos o ID numérico mais alto pois tende a representar o registro mais recente.
+  // Preferimos o ID numérico mais baixo pois representa o registro mais antigo.
+  // Isso preserva o histórico original e associações mais antigas.
   const sortable = companies.map((company) => {
     const parsedId = Number.parseInt(company.hubspot_id, 10);
     return {
@@ -15,14 +16,15 @@ const pickPrimaryCompany = (companies) => {
   const withNumericId = sortable.filter((company) => company.parsedId !== null);
 
   if (withNumericId.length > 0) {
-    return withNumericId.reduce((latest, current) =>
-      current.parsedId > latest.parsedId ? current : latest
+    // Retorna o registro com menor ID (mais antigo)
+    return withNumericId.reduce((oldest, current) =>
+      current.parsedId < oldest.parsedId ? current : oldest
     );
   }
 
-  // Fallback: se ID não for numérico, usamos o updated_at mais recente.
-  return sortable.reduce((latest, current) =>
-    new Date(current.updated_at) > new Date(latest.updated_at) ? current : latest
+  // Fallback: se ID não for numérico, usamos o updated_at mais antigo.
+  return sortable.reduce((oldest, current) =>
+    new Date(current.updated_at) < new Date(oldest.updated_at) ? current : oldest
   );
 };
 

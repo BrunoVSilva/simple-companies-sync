@@ -9,13 +9,14 @@ const {
   upsertCompany,
   listDuplicateCnpjs,
   getCompaniesByIds,
+  recordMerge,
+  markCompaniesMerged,
 } = require('../db/database');
 const { pickPrimaryCompany } = require('../services/mergeLogic');
 
 const logger = pino({ name: 'sync' });
 const router = express.Router();
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let isSyncing = false;
 
 // Sincroniza empresas da HubSpot para o SQLite local.
@@ -71,7 +72,7 @@ router.post('/companies', async (req, res) => {
         break;
       }
 
-      await sleep(env.rateLimitDelayMs);
+      // Rate limiting agora é gerenciado pelo Bottleneck em hubspot.js
     }
 
     return res.json({ message: 'Sync completed.', total, pages, last_after: after });
@@ -107,20 +108,51 @@ router.post('/companies/merge-duplicates', async (req, res) => {
       .filter((company) => company.hubspot_id !== primary.hubspot_id)
       .map((company) => company.hubspot_id);
 
+    const mergedIds = [];
+    const failedIds = [];
+
     if (!dryRun) {
       for (const secondaryId of secondaryIds) {
-        await hubspot.mergeCompanies({
-          primaryId: primary.hubspot_id,
-          secondaryId,
-        });
-        await sleep(env.rateLimitDelayMs);
+        try {
+          const mergeResult = await hubspot.mergeCompanies({
+            primaryId: primary.hubspot_id,
+            secondaryId,
+          });
+
+          // Captura o novo ID retornado pelo HubSpot (se disponível)
+          const newId = mergeResult?.id || null;
+
+          // Registra o merge no histórico
+          recordMerge({
+            cnpjDigits: duplicate.cnpj_digits,
+            primaryId: primary.hubspot_id,
+            secondaryId,
+            newId,
+          });
+
+          mergedIds.push(secondaryId);
+          // Rate limiting agora é gerenciado pelo Bottleneck em hubspot.js
+        } catch (error) {
+          logger.error(
+            { err: error, primaryId: primary.hubspot_id, secondaryId },
+            'Failed to merge company'
+          );
+          failedIds.push({ id: secondaryId, error: error.message });
+        }
+      }
+
+      // Marca todas as empresas envolvidas como merged (primária + secundárias bem-sucedidas)
+      if (mergedIds.length > 0) {
+        const allMergedIds = [primary.hubspot_id, ...mergedIds];
+        markCompaniesMerged(allMergedIds);
       }
     }
 
     results.push({
       cnpj_digits: duplicate.cnpj_digits,
       primary_id: primary.hubspot_id,
-      merged_ids: secondaryIds,
+      merged_ids: dryRun ? secondaryIds : mergedIds,
+      failed_ids: dryRun ? [] : failedIds,
       dry_run: dryRun,
     });
   }

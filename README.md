@@ -138,3 +138,6 @@ Para cada CNPJ duplicado:
 - Relatório exportável em CSV.
 - Métricas de execução e auditoria.
 - Pipeline de validação mais forte de CNPJ.
+
+## Changelog
+Veja o [CHANGELOG.md](./CHANGELOG.md) para o histórico de versões e mudanças relevantes.

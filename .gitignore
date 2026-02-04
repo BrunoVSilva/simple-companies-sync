@@ -2,4 +2,9 @@ node_modules
 .env
 *.sqlite
 *.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
 exports
+
+# Scripts de migration (contém dados sensíveis/específicos)
+scripts/

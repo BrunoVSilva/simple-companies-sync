@@ -14,7 +14,8 @@ const createTables = () => {
       cnpj_raw TEXT,
       cnpj_digits TEXT,
       created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      merged_at TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_companies_cnpj_digits ON companies (cnpj_digits);
@@ -23,6 +24,17 @@ const createTables = () => {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS merge_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      cnpj_digits TEXT NOT NULL,
+      primary_hubspot_id TEXT NOT NULL,
+      secondary_hubspot_id TEXT NOT NULL,
+      new_hubspot_id TEXT,
+      merged_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_merge_history_secondary ON merge_history (secondary_hubspot_id);
   `);
 };
 
@@ -57,7 +69,7 @@ const listDuplicateCnpjs = () => {
   const stmt = db.prepare(`
     SELECT cnpj_digits, GROUP_CONCAT(hubspot_id) AS hubspot_ids
     FROM companies
-    WHERE cnpj_digits IS NOT NULL AND cnpj_digits != ''
+    WHERE cnpj_digits IS NOT NULL AND cnpj_digits != '' AND merged_at IS NULL
     GROUP BY cnpj_digits
     HAVING COUNT(*) > 1
     ORDER BY cnpj_digits ASC
@@ -75,6 +87,24 @@ const getCompaniesByIds = (ids) => {
   return stmt.all(...ids);
 };
 
+const recordMerge = ({ cnpjDigits, primaryId, secondaryId, newId }) => {
+  const stmt = db.prepare(`
+    INSERT INTO merge_history (cnpj_digits, primary_hubspot_id, secondary_hubspot_id, new_hubspot_id, merged_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  stmt.run(cnpjDigits, primaryId, secondaryId, newId || null, new Date().toISOString());
+};
+
+const markCompaniesMerged = (hubspotIds) => {
+  const mergedAt = new Date().toISOString();
+  const stmt = db.prepare(`
+    UPDATE companies SET merged_at = ? WHERE hubspot_id = ?
+  `);
+  for (const id of hubspotIds) {
+    stmt.run(mergedAt, id);
+  }
+};
+
 module.exports = {
   db,
   createTables,
@@ -83,4 +113,6 @@ module.exports = {
   upsertCompany,
   listDuplicateCnpjs,
   getCompaniesByIds,
+  recordMerge,
+  markCompaniesMerged,
 };
